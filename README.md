@@ -79,12 +79,23 @@ Times match the video. The transcript is saved in `transcripts/`, a small copy o
 
 The review page opens after each transcription; `review.bat` reopens it for any transcript.
 
-Everything works from the keyboard. The page lists all the keys; these are the main ones:
+Everything works from the keyboard, with vim-style keys between lines. The page lists all the keys; these are the
+main ones:
 
-| Key | What it does |
+| Between lines | What it does |
 |---|---|
-| **Enter** | Open a line, then save it and go to the next (**Shift Enter**: previous) |
-| **Tab** / **Esc** | Hear the line again / leave without changing it |
+| **j** / **k** | Next / previous line, and hear it |
+| **i** / **a** | Edit at the start / end of the line (**Esc** saves and leaves it) |
+| **cc** / **dd** | Retype / delete the line |
+| **.** / **u** | Make the same fix in the other lines / undo |
+| **w** / **b** | Next / previous doubtful line |
+| **/** then **n** / **N** | Search |
+| **Space**, **h**, **l** | Play or pause, back 2 seconds, forward 2 seconds |
+
+| While editing | What it does |
+|---|---|
+| **Enter** | Save and go to the next line (**Shift Enter**: previous) |
+| **Tab** / **Esc** | Hear the line again / save and leave the line |
 | **Alt K**, **Alt J**, **Alt L** | Pause or play, back 2 seconds, forward 2 seconds |
 | **Alt N** | Go to the next doubtful line |
 | **Alt A** / **Alt S** | Make the same fix in the other lines / in future videos |
