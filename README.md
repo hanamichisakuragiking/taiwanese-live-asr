@@ -26,11 +26,30 @@ mid-sentence. Both models are fine-tuned from OpenAI's Whisper large-v2. They ru
 
 Neither model translates: English speech is written in English.
 
+## Prerequisites
+
+| Needed | Why |
+|---|---|
+| Windows, 64-bit | Records PC sound through Windows' own audio system |
+| NVIDIA GPU with a current driver | Runs the speech model. Tested only on an RTX 3090 (24 GB) |
+| [uv](https://docs.astral.sh/uv/) | Installs Python 3.12 and all Python packages for you |
+| [ffmpeg](https://ffmpeg.org/) | YouTube links only: joins the video and its sound |
+| [Node.js](https://nodejs.org/) 22 or newer | YouTube links only: needed by the downloader, yt-dlp |
+| About 6 GB of free disk space | Python packages and the default model, plus room for your videos |
+
+With [Chocolatey](https://chocolatey.org/), in a terminal opened as administrator:
+
+    choco install git uv ffmpeg nodejs-lts -y
+
+**Not needed:** Ollama or any other chat model, Python, the CUDA Toolkit, or an API key. The CUDA libraries are
+installed along with the Python packages.
+
 ## Setup
 
-Needs Windows, an NVIDIA GPU (tested on an RTX 3090), and [uv](https://docs.astral.sh/uv/),
-[ffmpeg](https://ffmpeg.org/) and [Node.js](https://nodejs.org/) on the PATH. The `.bat` files install the Python
-packages on first run, and the speech model (about 3 GB) is downloaded the first time it is used.
+    git clone https://github.com/hanamichisakuragiking/taiwanese-live-asr.git
+
+Then double-click one of the `.bat` files in the folder. The first run installs the Python packages and downloads
+the speech model (about 3 GB), so it takes a while. After that, only fetching YouTube videos needs the internet.
 
 ## YouTube video
 
