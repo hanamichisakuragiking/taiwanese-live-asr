@@ -1,0 +1,64 @@
+# Taiwanese audio transcriber
+
+Writes a transcript with a timeline for a YouTube video, or for whatever this PC is
+playing. Speech recognition runs entirely on the local GPU; the internet is only used to
+fetch the video.
+
+See [`examples/example.txt`](examples/example.txt) and [`examples/example.srt`](examples/example.srt)
+for what the output looks like (made-up text).
+
+## Setup
+
+Needs Windows, an NVIDIA GPU (tested on an RTX 3090), and [uv](https://docs.astral.sh/uv/),
+[ffmpeg](https://ffmpeg.org/) and [Node.js](https://nodejs.org/) on the PATH. The `.bat` files install the Python
+packages on first run, and the speech model (about 3 GB) is downloaded the first time it is used.
+
+## YouTube video
+
+1. Copy the video's link.
+2. Double-click `youtube.bat`. No need to play the video.
+
+Times match the video. The transcript is saved in `transcripts/`, a small copy of the video in
+`recordings/`, and the review page opens.
+
+## Correcting a transcript
+
+The review page opens after each transcription; `review.bat` reopens it for any transcript.
+
+- Click a line to hear it and edit it. **Enter** saves and moves on, **Tab** replays, **Esc** leaves.
+- While a line is open, its **Start** and **End** can be changed: type a time, nudge with − and +, or press
+  **Ctrl [** / **Ctrl ]** at the moment you hear the line start / end.
+- Highlighted words are ones the model was unsure of. It can also be wrong without knowing it.
+- After a fix, the page offers to change the same word in other lines, or in future videos.
+- Edits save straight into the `.txt` and `.srt`. The first version is kept in `review/original/`.
+
+## Fixing words it keeps getting wrong
+
+Add them to `corrections.txt` as `wrong = right`. The review page creates the file for you, or copy
+`corrections.example.txt`. They are applied to every new transcript.
+
+## Record PC sound (live streams, other apps)
+
+1. Double-click `record.bat` (or run `uv run transcriber.py record`).
+2. Play the video. Recording starts at the first sound, so `00:00:00` is the start of the video.
+3. Press **Enter** when finished. The transcript is saved in `transcripts/` as `.txt` and `.srt`.
+
+| Option | Meaning |
+|---|---|
+| `--lang mandarin` | Taiwanese Mandarin, also mixed with English (default, Breeze-ASR-25) |
+| `--lang taigi` | Taiwanese Hokkien / 台語 (Breeze-ASR-26) |
+| `--offset 12:30` | You started the video at 12:30, so shift the timeline to match |
+
+Transcribe an existing file, or redo a recording in the other language:
+
+    uv run transcriber.py file recordings\2026-12-30_23-50-00.wav --lang taigi
+
+## Good to know
+
+- The Taigi model writes **Mandarin characters**, not 台語正字. Its authors report about 30%
+  character error on their benchmark, so expect to correct some of it.
+- *All* PC sound is recorded, so mute notifications and other tabs.
+- Pausing, seeking, ads or changing playback speed shifts the timeline away from the video's.
+- Changing the output device (e.g. plugging in headphones) mid-recording loses the sound after it.
+- Each model is about 3 GB and is downloaded into `models/` on first use.
+- Recordings are kept in `recordings/` (about 0.6-0.7 GB per hour); delete them when done.

@@ -1,0 +1,3 @@
+# Words the program keeps mishearing, one per line:  wrong = right
+# Copy this file to corrections.txt. Only add words that are always wrong.
+# 正式人物 = 政治人物

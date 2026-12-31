@@ -1,0 +1,19 @@
+[project]
+name = "taiwanese-live-asr"
+version = "0.1.0"
+description = "Record PC audio and transcribe Taiwanese Hokkien or Mandarin with a timeline, locally"
+requires-python = "==3.12.*"
+dependencies = [
+    "av>=14,<17",  # faster-whisper 1.2.1 breaks with PyAV 19
+    "faster-whisper>=1.2.1",
+    "numpy>=2.6.0",
+    "nvidia-cublas-cu12>=12.9.2.10",
+    "nvidia-cudnn-cu12>=9,<10",
+    "pyaudiowpatch>=0.2.12.9",
+    "yt-dlp[default]>=2026.12.12",
+]
+
+[tool.uv]
+python-preference = "only-managed"
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]
+required-environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]

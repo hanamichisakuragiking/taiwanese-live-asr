@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+models/
+
+# Your own videos, transcripts and corrections stay on this PC
+recordings/
+transcripts/
+review/
+corrections.txt
+*.wav
+*.mp4
+*.mkv
+*.m4a
+*.webm
+*.tmp

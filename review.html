@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Transcript review</title>
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#f6f7f8, #15181b); --panel: light-dark(#fff, #1e2327); --ink: light-dark(#1b2126, #e6eaed);
+  --soft: light-dark(#5c6871, #9aa6ae); --line: light-dark(#dde2e6, #323a40); --accent: light-dark(#0b6b62, #5cc9bb);
+  --now: light-dark(#e2f2f0, #1d3835); --doubt: light-dark(#ffe2a8, #6b4b0c); --bad: light-dark(#b3261e, #ffb4ab); }
+* { box-sizing: border-box }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(300px, 2fr) 3fr; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 "Segoe UI", "Microsoft JhengHei", sans-serif }
+button, select, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px }
+button { cursor: pointer } button:hover { border-color: var(--accent) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+#side { padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: auto; border-right: 1px solid var(--line) }
+video { width: 100%; background: #000; border-radius: 6px } video.sound { height: 56px; background: none } #names { width: 100% }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+#status { color: var(--soft) } #status.bad { color: var(--bad); font-weight: 600 }
+.keys { color: var(--soft); font-size: 13px; margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px } .keys dd { margin: 0 }
+kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; background: var(--panel); font: inherit }
+#fix { border: 1px solid var(--accent); border-radius: 8px; padding: 12px; background: var(--panel); display: grid; gap: 8px }
+#fix input { width: 8em } [hidden] { display: none !important }
+#lines { overflow: auto; padding: 12px 16px 45vh; margin: 0; list-style: none }
+#lines li { display: grid; grid-template-columns: 74px 1fr; gap: 8px; padding: 3px 6px; border-radius: 6px; font-size: 18px }
+#lines li.now { background: var(--now) } #lines li.gone .text { color: var(--soft); font-style: italic }
+.time { border: 0; background: none; color: var(--soft); font-size: 13px; padding: 4px 2px; font-variant-numeric: tabular-nums }
+.text { padding: 2px 6px; cursor: text; min-height: 1.5em; border-radius: 4px } .text:hover { box-shadow: 0 0 0 1px var(--line) }
+.text mark { background: var(--doubt); color: inherit; border-radius: 3px } .edited .time { color: var(--accent); font-weight: 600 }
+textarea { font: inherit; width: 100%; color: inherit; background: var(--panel); border: 2px solid var(--accent); border-radius: 4px; padding: 1px 5px; resize: none; field-sizing: content }
+.when { grid-column: 2; display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 13px; color: var(--soft); padding: 4px 0 }
+.when span { display: inline-flex; gap: 4px; align-items: center } .when input { width: 5.5em; padding: 2px 6px; font-variant-numeric: tabular-nums } .when button { padding: 2px 7px }
+@media (max-width: 800px) { body { grid-template-columns: 1fr; grid-template-rows: auto 1fr } #side { max-height: 50vh; border-right: 0 } }
+</style>
+<div id="side">
+  <select id="names" aria-label="Transcript"></select>
+  <video id="media" controls preload="auto" playsinline hidden></video>
+  <div class="row">
+    <label>Speed <select id="speed"><option>0.75<option selected>1<option>1.25<option>1.5<option>2</select></label>
+    <button id="undo" disabled>Undo</button>
+  </div>
+  <label class="row"><input type="checkbox" id="only"> <span>Enter skips to the next <mark style="background:var(--doubt);color:inherit">doubtful</mark> line (<span id="count">0</span>)</span></label>
+  <div id="status" role="status">Loading…</div>
+  <div id="fix" hidden>
+    <div class="row"><input id="wrong" aria-label="Wrong word"> → <input id="right" aria-label="Right word"></div>
+    <div class="row"><button id="all"></button><button id="future">Fix in future videos too</button><button id="close">Dismiss</button></div>
+  </div>
+  <dl class="keys">
+    <dt>Click text</dt><dd>hear that line and edit it</dd>
+    <dt>Click time</dt><dd>play on from there</dd>
+    <dt><kbd>Enter</kbd></dt><dd>save, go to next line</dd>
+    <dt><kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>save, go to previous line</dd>
+    <dt><kbd>Tab</kbd></dt><dd>hear the line again</dd>
+    <dt><kbd>Ctrl</kbd> <kbd>[</kbd></dt><dd>line starts at the moment you hear</dd>
+    <dt><kbd>Ctrl</kbd> <kbd>]</kbd></dt><dd>line ends at the moment you hear</dd>
+    <dt><kbd>Esc</kbd></dt><dd>leave without changing</dd>
+  </dl>
+</div>
+<ol id="lines"></ol>
+<script>
+const $ = id => document.getElementById(id), key = new URLSearchParams(location.search).get('key')
+const api = (path, extra = {}) => `${path}?${new URLSearchParams({ key, ...extra })}`
+let data, lines, items = [], doubts = [], editing = -1, now = -1, stopAt = null, armed = false, undo = [], saving = Promise.resolve()
+
+const say = (text, bad) => { $('status').textContent = text; $('status').className = bad ? 'bad' : '' }
+const stamp = s => { s = Math.floor(s); const p = n => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) }
+
+const fine = s => { const t = Math.round(s * 10); return stamp(t / 10) + '.' + t % 10 }
+const parse = text => { const p = text.trim().split(':').map(x => /^\d+(\.\d+)?$/.test(x) ? +x : NaN); return p.length > 3 ? NaN : p.reduce((a, b) => a * 60 + b, 0) }
+
+// ---- player
+const media = $('media')
+const player = {
+  time: () => media.currentTime + data.offset,
+  pause: () => media.pause(),
+  play(from, to = null) {
+    if (!data.media) return
+    stopAt = to; armed = false
+    media.currentTime = Math.max(0, from - data.offset)
+    media.play().catch(() => {})
+  },
+}
+setInterval(() => {
+  if (!lines) return
+  const t = player.time()
+  if (stopAt !== null && t < stopAt) armed = true          // the jump has landed
+  if (armed && stopAt !== null && t >= stopAt) { stopAt = null; player.pause() }
+  if (editing >= 0) return
+  let i = -1; for (let k = 0; k < lines.length && lines[k][0] <= t + .05; k++) i = k
+  if (i !== now) { items[now]?.classList.remove('now'); now = i; if (items[i]) { items[i].classList.add('now'); if (t > 0) items[i].scrollIntoView({ block: 'nearest' }) } }
+}, 80)
+
+// ---- lines
+function paint(i) {
+  const li = items[i], text = lines[i][2], box = document.createElement('div')
+  box.className = 'text'; box.tabIndex = 0
+  let at = 0
+  for (const word of doubts[i]) { const k = text.indexOf(word, at); if (k < 0) continue
+    box.append(text.slice(at, k)); const m = document.createElement('mark'); m.textContent = word; box.append(m); at = k + word.length }
+  box.append(text.slice(at) || (text ? '' : '(deleted)'))
+  box.onmousedown = e => { if (e.button === 0) { e.preventDefault(); edit(i) } }   // on press: closing the open line moves the others
+  box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); edit(i) } }
+  li.children[2]?.remove(); li.children[0].textContent = stamp(lines[i][0])
+  li.children[1].replaceWith(box); li.classList.toggle('gone', !text)
+}
+function edit(i) {
+  if (i < 0 || i >= lines.length) return
+  if (editing >= 0) commit()
+  items[now]?.classList.remove('now'); now = i; items[i].classList.add('now'); editing = i
+  const area = document.createElement('textarea'); area.rows = 1; area.value = lines[i][2]; area.setAttribute('aria-label', 'Line ' + stamp(lines[i][0]))
+  items[i].children[1].replaceWith(area); items[i].append(times(i, area)); area.focus(); items[i].scrollIntoView({ block: 'center' })
+  const hear = () => player.play(lines[i][0] - .15, lines[i][1] + .1)
+  area.onkeydown = e => {
+    if (e.isComposing || e.keyCode === 229) return            // Enter that only confirms a Chinese input word
+    if (e.key === 'Enter') { e.preventDefault(); commit(); edit(step(i, e.shiftKey ? -1 : 1)) }
+    else if (e.key === 'Tab') { e.preventDefault(); hear() }
+    else if (e.ctrlKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { e.preventDefault(); if (data.media) setTime(i, e.code === 'BracketLeft' ? 0 : 1, player.time()) }
+    else if (e.key === 'Escape') { editing = -1; paint(i); player.pause(); items[i].children[1].focus() }
+  }
+  area.onblur = e => { if (editing === i && document.hasFocus() && !items[i].children[2].contains(e.relatedTarget)) commit() }
+  hear()
+}
+// ---- changing a line's times
+function times(i, area) {
+  const box = document.createElement('div'); box.className = 'when'
+  ;['Start', 'End'].forEach((label, side) => {
+    const row = document.createElement('span'), input = document.createElement('input')
+    const button = (text, title, act) => { const b = document.createElement('button'); b.textContent = text; b.title = title; b.onmousedown = e => e.preventDefault(); b.onclick = () => { act(); area.focus() }; return b }
+    const nudge = by => { if (setTime(i, side, lines[i][side] + by)) side ? player.play(Math.max(lines[i][0], lines[i][1] - 1), lines[i][1]) : player.play(lines[i][0], lines[i][1] + .1) }
+    input.value = fine(lines[i][side]); input.setAttribute('aria-label', label + ' time')
+    input.onchange = () => { if (!setTime(i, side, parse(input.value))) input.value = fine(lines[i][side]) }
+    input.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (e.key === 'Escape') input.value = fine(lines[i][side]); area.focus() } }
+    const here = button('Now', `Use the moment being played (Ctrl ${side ? ']' : '['})`, () => setTime(i, side, player.time())); here.disabled = !data.media
+    row.append(label, input, button('−', '0.2 s earlier', () => nudge(-.2)), button('+', '0.2 s later', () => nudge(.2)), here); box.append(row)
+  })
+  box.addEventListener('focusout', e => { if (editing === i && document.hasFocus() && !items[i].contains(e.relatedTarget)) commit() })
+  return box
+}
+function setTime(i, side, t) {
+  const line = lines[i], before = lines[i - 1], after = lines[i + 1]
+  t = Math.round(t * 1000) / 1000
+  if (side && after) t = Math.min(t, Math.max(after[0], line[0] + .1))       // stop where the next line starts
+  const wrong = !Number.isFinite(t) ? 'Write the time like 0:47.5'
+    : side ? t <= line[0] && 'The end must be after the start.'
+    : t < 0 || t >= line[1] ? 'The start must be before the end.'
+    : before && t <= before[0] ? 'The start must be after the start of the line above.' : ''
+  if (wrong) { say('Time not changed. ' + wrong, true); return false }
+  if (t === line[side]) return true
+  remember(); line[side] = t
+  if (!side && before && before[1] > t) before[1] = t                        // the line above gives way
+  items[i].classList.add('edited'); items[i].children[0].textContent = stamp(line[0])
+  items[i].querySelectorAll('.when input').forEach((x, k) => { x.value = fine(line[k]) })
+  save(); return true
+}
+function step(i, by) {
+  let k = i + by
+  if ($('only').checked) while (k >= 0 && k < lines.length && !doubts[k].length) k += by
+  if (k >= lines.length) { say('End of the transcript. Everything is saved.'); player.pause() }
+  return k
+}
+function commit() {
+  const i = editing, old = lines[i][2], text = items[i].children[1].value.split(/\s+/).join(' ').trim()
+  editing = -1
+  if (text !== old) { remember(); lines[i][2] = text; items[i].classList.add('edited'); save(); suggest(old, text) }
+  paint(i)
+}
+function remember() { undo.push(lines.map(l => [...l])); $('undo').disabled = false }
+$('undo').onclick = () => { const last = undo.pop(); last.forEach((l, i) => { if (l.some((v, k) => v !== lines[i][k])) { lines[i] = l; paint(i) } }); $('undo').disabled = !undo.length; $('fix').hidden = true; save() }
+
+// ---- the same mistake elsewhere
+function suggest(old, text) {
+  let a = 0; while (a < old.length && a < text.length && old[a] === text[a]) a++
+  let b = 0; while (b < old.length - a && b < text.length - a && old.at(-1 - b) === text.at(-1 - b)) b++
+  while (Math.min(old.length, text.length) - a - b < 2 && (a > 0 || b > 0)) { if (a > 0) a--; else b-- }   // a single character is too vague
+  const wrong = old.slice(a, old.length - b), right = text.slice(a, text.length - b)
+  $('fix').hidden = !wrong || !right || wrong.length > 12
+  $('wrong').value = wrong.trim(); $('right').value = right.trim(); $('future').textContent = 'Fix in future videos too'; tally()
+}
+function tally() { const w = $('wrong').value, n = w ? lines.filter(l => l[2].includes(w)).length : 0; $('all').textContent = `Change ${n} other line${n === 1 ? '' : 's'}`; $('all').disabled = !n }
+$('wrong').oninput = tally
+$('all').onclick = () => { const w = $('wrong').value; if (!w) return; remember(); lines.forEach((l, i) => { if (l[2].includes(w)) { l[2] = l[2].replaceAll(w, $('right').value); items[i].classList.add('edited'); paint(i) } }); save(); tally() }
+$('future').onclick = async () => { const r = await post('/correction', { wrong: $('wrong').value, right: $('right').value }); if (r) $('future').textContent = 'Added' }
+$('close').onclick = () => { $('fix').hidden = true }
+
+// ---- saving
+async function post(path, body) {
+  try { const r = await fetch(api(path), { method: 'POST', body: JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw Error(j.error); return j }
+  catch (e) { say(e instanceof TypeError ? 'NOT SAVED: the review window was closed. Start review.bat again.' : 'NOT SAVED: ' + e.message, true) }
+}
+function save() {
+  saving = saving.then(async () => { say('Saving…'); const r = await post('/save', { name: data.name, version: data.version, lines }); if (r) { data.version = r.version; say('All changes saved.') } })
+}
+
+async function start() {
+  const name = new URLSearchParams(location.search).get('name')
+  const r = await fetch(api('/data', name ? { name } : {})); data = await r.json()
+  if (!r.ok) return say(data.error, true)
+  lines = data.lines; document.title = data.name
+  for (const n of data.names) $('names').add(new Option(n, n, false, n === data.name))
+  $('names').onchange = async () => { if (editing >= 0) commit(); await saving; location.search = new URLSearchParams({ key, name: $('names').value }) }
+  doubts = lines.map(() => [])
+  for (const [t, word] of data.doubts) { const i = lines.findIndex(l => l[0] - .05 <= t && t < l[1] + .05 && l[2].includes(word)); if (i >= 0) doubts[i].push(word) }
+  $('count').textContent = doubts.filter(d => d.length).length
+  lines.forEach((l, i) => {
+    const li = document.createElement('li'), b = document.createElement('button')
+    b.className = 'time'; b.textContent = stamp(l[0]); b.title = 'Play from here'; b.onmousedown = e => e.preventDefault()
+    b.onclick = () => { if (editing >= 0) commit(); player.play(l[0]) }
+    li.append(b, document.createElement('div')); items.push(li); $('lines').append(li); paint(i)
+  })
+  if (data.media) { media.hidden = false; media.src = api('/media', { name: data.name }) }
+  media.onloadedmetadata = () => { media.classList.toggle('sound', !media.videoWidth); $('speed').onchange() }
+  media.onerror = () => say('The saved video or audio cannot be played.', true)
+  $('speed').onchange = () => { media.playbackRate = +$('speed').value }
+  say(data.media ? 'Click any line to start.' : 'No video or audio was kept for this transcript, so only the text can be edited.')
+}
+start()
+</script>
+</html>
