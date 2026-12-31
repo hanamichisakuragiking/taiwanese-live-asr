@@ -90,6 +90,8 @@ main ones:
 | **.** / **u** | Make the same fix in the other lines / undo |
 | **w** / **b** | Next / previous doubtful line |
 | **/** then **n** / **N** | Search |
+| **s** (or **Alt R** at any time) | Playback speed: 1, 1.5, 2, 2.5, 3 |
+| **v** (or **Alt V** at any time) | Preview on / off: the subtitles show on the video, next to the transcript. All the other keys still work, and edits show as you type |
 | **Space**, **h**, **l** | Play or pause, back 2 seconds, forward 2 seconds |
 
 | While editing | What it does |

@@ -19,6 +19,12 @@ button { cursor: pointer } button:hover { border-color: var(--accent) }
 video { width: 100%; background: #000; border-radius: 6px } video.sound { height: 56px; background: none } #names { width: 100% }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
 #status { color: var(--soft) } #status.bad { color: var(--bad); font-weight: 600 }
+#sub { display: none }
+.on { position: relative; container-type: size; flex: none; aspect-ratio: var(--shape, 16 / 9); width: min(100%, 65vh * var(--ratio, 1.7778)); align-self: center }
+.on video, .on video.sound { display: block; width: 100%; height: 100%; background: #000 }
+.on #sub { display: block; position: absolute; left: 5%; right: 5%; bottom: 9%; text-align: center; pointer-events: none; color: #fff; font-size: 6cqh; line-height: 1.3; font-weight: 600;
+  text-wrap: balance; paint-order: stroke fill; -webkit-text-stroke: .16em #000; text-shadow: 0 .05em .15em #000 }
+@media (min-width: 801px) { body:has(.on) { grid-template-columns: 3fr 2fr } }
 summary { font-size: 13px; font-weight: 600; cursor: pointer; margin-bottom: 6px }
 h2 { font-size: 13px; margin: 4px 0 -6px; font-weight: 600 }
 .keys { color: var(--soft); font-size: 13px; margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px } .keys dd { margin: 0 }
@@ -38,10 +44,14 @@ textarea { font: inherit; width: 100%; color: inherit; background: var(--panel);
 </style>
 <div id="side">
   <select id="names" aria-label="Transcript"></select>
-  <video id="media" controls preload="auto" playsinline hidden></video>
+  <div id="frame">
+    <video id="media" controls preload="auto" playsinline hidden></video>
+    <div id="sub"></div>
+  </div>
   <div class="row">
-    <label>Speed <select id="speed"><option>0.75<option selected>1<option>1.25<option>1.5<option>2</select></label>
+    <label>Speed <select id="speed"><option>0.75<option selected>1<option>1.25<option>1.5<option>2<option>2.5<option>3</select></label>
     <button id="undo" disabled>Undo</button>
+    <button id="show" aria-pressed="false" title="Show the subtitles on the video (Alt V)">Preview</button>
   </div>
   <label class="row"><input type="checkbox" id="only"> <span>Enter skips to the next <mark style="background:var(--doubt);color:inherit">doubtful</mark> line (<span id="count">0</span>)</span></label>
   <div id="status" role="status">Loading…</div>
@@ -61,6 +71,8 @@ textarea { font: inherit; width: 100%; color: inherit; background: var(--panel);
     <dt><kbd>w</kbd> <kbd>b</kbd></dt><dd>next / previous doubtful line</dd>
     <dt><kbd>/</kbd></dt><dd>search, then <kbd>n</kbd> <kbd>N</kbd></dd>
     <dt><kbd>gg</kbd> <kbd>G</kbd></dt><dd>first / last line</dd>
+    <dt><kbd>v</kbd></dt><dd>preview with subtitles, on / off</dd>
+    <dt><kbd>s</kbd></dt><dd>speed: 1, 1.5, 2, 2.5, 3</dd>
     <dt><kbd>r</kbd></dt><dd>hear the line again</dd>
     <dt><kbd>Space</kbd></dt><dd>play on / pause</dd>
     <dt><kbd>h</kbd> <kbd>l</kbd></dt><dd>back / forward 2 seconds</dd>
@@ -74,6 +86,8 @@ textarea { font: inherit; width: 100%; color: inherit; background: var(--panel);
   </dl>
   <details><summary>Any time, with Alt</summary>
   <dl class="keys">
+    <dt><kbd>R</kbd></dt><dd>speed: 1, 1.5, 2, 2.5, 3</dd>
+    <dt><kbd>V</kbd></dt><dd>preview with subtitles, on / off</dd>
     <dt><kbd>K</kbd></dt><dd>pause / play</dd>
     <dt><kbd>J</kbd> <kbd>L</kbd></dt><dd>back / forward 2 seconds</dd>
     <dt><kbd>−</kbd> <kbd>=</kbd></dt><dd>slower / faster</dd>
@@ -95,7 +109,7 @@ textarea { font: inherit; width: 100%; color: inherit; background: var(--panel);
 <script>
 const $ = id => document.getElementById(id), key = new URLSearchParams(location.search).get('key')
 const api = (path, extra = {}) => `${path}?${new URLSearchParams({ key, ...extra })}`
-let data, lines, items = [], doubts = [], editing = -1, chosen = 0, now = -1, stopAt = null, armed = false, undo = [], saving = Promise.resolve()
+let data, lines, items = [], doubts = [], editing = -1, chosen = 0, now = -1, stopAt = null, armed = false, showing = false, undo = [], saving = Promise.resolve()
 
 const say = (text, bad) => { $('status').textContent = text; $('status').className = bad ? 'bad' : '' }
 const stamp = s => { s = Math.floor(s); const p = n => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) }
@@ -120,6 +134,7 @@ setInterval(() => {
   const t = player.time()
   if (stopAt !== null && t < stopAt) armed = true          // the jump has landed
   if (armed && stopAt !== null && t >= stopAt) { stopAt = null; player.pause() }
+  if (showing) { let k = -1; while (k + 1 < lines.length && lines[k + 1][0] <= t) k++; $('sub').textContent = k < 0 || t >= lines[k][1] ? '' : k === editing ? items[k].children[1].value : lines[k][2] }
   if (editing >= 0) return
   let i = -1; for (let k = 0; k < lines.length && lines[k][0] <= t + .05; k++) i = k
   if (i !== now) { items[now]?.classList.remove('now'); now = i; if (items[i]) { items[i].classList.add('now'); if (t > 0) items[i].scrollIntoView({ block: 'nearest' }) } }
@@ -228,8 +243,26 @@ function pressed(id) { const i = editing; if ($(id).disabled || (id !== 'undo' &
   else { $(id).click(); choose(chosen) } }
 function toggle() { if (!data.media) return; if (media.paused) { stopAt = null; media.play().catch(() => {}) } else player.pause() }
 const skip = by => { if (data.media) { stopAt = null; media.currentTime = Math.max(0, media.currentTime + by) } }
-const faster = by => { const s = $('speed'); s.selectedIndex = Math.max(0, Math.min(s.length - 1, s.selectedIndex + by)); s.onchange(); say('Speed ' + s.value + '×') }
+const faster = by => { const s = $('speed'); s.selectedIndex = Math.max(0, Math.min(s.length - 1, s.selectedIndex + by)); setSpeed(s.value) }
+const setSpeed = v => { $('speed').value = v; $('speed').onchange(); say('Speed ' + v + '×') }
+const cycle = () => setSpeed([1.5, 2, 2.5, 3].find(v => v > +$('speed').value) || 1)
+// ---- preview: the subtitles as they are now, on the video in its usual place
+function preview(on) {
+  if (on === showing || (on && !data.media)) return
+  const i = editing >= 0 ? editing : !media.paused && stopAt === null && now >= 0 ? now : chosen
+  const w = media.videoWidth || 16, h = media.videoHeight || 9
+  $('frame').style.setProperty('--shape', `${w} / ${h}`); $('frame').style.setProperty('--ratio', w / h)
+  showing = on; $('frame').classList.toggle('on', on); $('sub').textContent = ''
+  $('show').textContent = on ? 'Close preview' : 'Preview'; $('show').setAttribute('aria-pressed', on)
+  media.setAttribute('controlslist', on ? 'nofullscreen' : '')               // the player's own full screen would hide the subtitles
+  if (editing >= 0) { if (on) player.play(lines[i][0] - .15, lines[i][1] + .1); return }   // keep typing: the subtitle follows
+  choose(i)
+  if (on) player.play(lines[i][0] - .15); else player.pause()
+}
+$('show').onmousedown = e => e.preventDefault()                              // an open line stays open
+$('show').onclick = () => preview(!showing)
 const withAlt = {
+  KeyR: cycle, KeyV: () => preview(!showing),
   KeyK: toggle, KeyJ: () => skip(-2), KeyL: () => skip(2), Minus: () => faster(-1), Equal: () => faster(1),
   KeyN: () => { let k = (editing >= 0 ? editing : chosen) + 1; while (k < lines.length && !doubts[k].length) k++; k < lines.length ? edit(k) : say('No doubtful lines after this one.') },
   KeyO: () => { $('only').checked = !$('only').checked; say($('only').checked ? 'Enter now skips to doubtful lines.' : 'Enter now goes to every line.') },
@@ -252,7 +285,7 @@ function find(by) {
 }
 const vim = {
   j: at => go(at + 1), k: at => go(at - 1), i: at => caret(at, 'start'), a: at => caret(at, 'end'), I: at => caret(at, 'start'), A: at => caret(at, 'end'),
-  h: () => skip(-2), l: () => skip(2), r: at => go(at), G: () => choose(lines.length - 1), gg: () => choose(0), u: () => pressed('undo'), '.': () => pressed('all'),
+  h: () => skip(-2), l: () => skip(2), r: at => go(at), s: cycle, v: () => preview(!showing), G: () => choose(lines.length - 1), gg: () => choose(0), u: () => pressed('undo'), '.': () => pressed('all'),
   w: at => seek(at, 1, k => doubts[k].length, 'No doubtful lines after this one.'), b: at => seek(at, -1, k => doubts[k].length, 'No doubtful lines before this one.'),
   cc: at => caret(at, 'all'), dd: at => { if (!lines[at][2]) return; remember(); lines[at][2] = ''; items[at].classList.add('edited'); paint(at); save(); choose(at + 1) },
   '/': () => { player.pause(); $('find').hidden = false; $('find').select() }, n: () => find(1), N: () => find(-1),
@@ -274,7 +307,7 @@ $('find').onkeydown = e => {
 document.addEventListener('keydown', e => {
   if (!lines || e.isComposing) return
   if (e.altKey && !e.ctrlKey && !e.metaKey) { if (withAlt[e.code]) { e.preventDefault(); withAlt[e.code](e) } return }
-  if (e.key === 'Escape' && editing < 0 && !e.defaultPrevented) return choose(chosen)
+  if (e.key === 'Escape' && editing < 0 && !e.defaultPrevented) return showing && (e.target === document.body || e.target.classList.contains('text')) ? preview(false) : choose(chosen)
   if (editing >= 0 || e.ctrlKey || e.metaKey || !(e.target === document.body || e.target.classList.contains('text'))) return
   const at = !media.paused && stopAt === null && now >= 0 ? now : chosen    // while it plays on, the line being heard
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(at + (e.key === 'ArrowDown' ? 1 : -1)); if (!media.paused) player.play(lines[chosen][0]) }
@@ -318,6 +351,7 @@ async function start() {
   choose(0)
   media.onloadedmetadata = () => { media.classList.toggle('sound', !media.videoWidth); $('speed').onchange() }
   media.onerror = () => say('The saved video or audio cannot be played.', true)
+  $('show').disabled = !data.media
   $('speed').onchange = () => { media.playbackRate = +$('speed').value }
   say(data.media ? 'Press j to hear the next line, i to edit.' : 'No video or audio was kept for this transcript, so only the text can be edited.')
 }
