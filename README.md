@@ -21,10 +21,26 @@ The language option picks the model. **Breeze-ASR-25 is the default.**
 | License | Apache 2.0 | Apache 2.0 |
 
 Breeze-ASR-25 was chosen because it is tuned for Taiwanese Mandarin and for switching between Chinese and English
-mid-sentence. Both models are fine-tuned from OpenAI's Whisper large-v2. They run locally with
-[faster-whisper](https://github.com/SYSTRAN/faster-whisper), at a pinned version set in `MODELS` in `transcriber.py`.
+mid-sentence. Both models are fine-tuned from OpenAI's Whisper large-v2. The exact
+versions are pinned in `MODELS` in `transcriber.py`.
 
 Neither model translates: English speech is written in English.
+
+### Inference engine
+
+The engine that runs the model is [CTranslate2](https://github.com/OpenNMT/CTranslate2), written in C++. Python only
+controls it:
+
+| Layer | Job |
+|---|---|
+| `transcriber.py` (Python) | Gets the audio, starts the transcription, saves the text and times |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (Python) | Finds the speech, prepares the audio, turns the model's output into timed lines |
+| CTranslate2 (C++) | Runs the model's calculations |
+| NVIDIA CUDA libraries | Carry out those calculations on the GPU |
+
+There is no separate engine to install or keep running, such as Ollama. These are all installed as Python packages, and
+the model is only in GPU memory while the program is open. CTranslate2 needs models in its own format, which is why
+this project downloads converted copies of the MediaTek models.
 
 ## Prerequisites
 
