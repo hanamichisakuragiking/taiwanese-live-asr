@@ -79,9 +79,18 @@ Times match the video. The transcript is saved in `transcripts/`, a small copy o
 
 The review page opens after each transcription; `review.bat` reopens it for any transcript.
 
-- Click a line to hear it and edit it. **Enter** saves and moves on, **Tab** replays, **Esc** leaves.
-- While a line is open, its **Start** and **End** can be changed: type a time, nudge with − and +, or press
-  **Ctrl [** / **Ctrl ]** at the moment you hear the line start / end.
+Everything works from the keyboard. The page lists all the keys; these are the main ones:
+
+| Key | What it does |
+|---|---|
+| **Enter** | Open a line, then save it and go to the next (**Shift Enter**: previous) |
+| **Tab** / **Esc** | Hear the line again / leave without changing it |
+| **Alt K**, **Alt J**, **Alt L** | Pause or play, back 2 seconds, forward 2 seconds |
+| **Alt N** | Go to the next doubtful line |
+| **Alt A** / **Alt S** | Make the same fix in the other lines / in future videos |
+| **Alt [** / **Alt ]** | The line starts / ends at the moment you are hearing |
+| **Alt Z** | Undo |
+
 - Highlighted words are ones the model was unsure of. It can also be wrong without knowing it.
 - After a fix, the page offers to change the same word in other lines, or in future videos.
 - Edits save straight into the `.txt` and `.srt`. The first version is kept in `review/original/`.

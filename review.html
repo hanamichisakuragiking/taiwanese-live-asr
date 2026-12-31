@@ -19,6 +19,7 @@ button { cursor: pointer } button:hover { border-color: var(--accent) }
 video { width: 100%; background: #000; border-radius: 6px } video.sound { height: 56px; background: none } #names { width: 100% }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
 #status { color: var(--soft) } #status.bad { color: var(--bad); font-weight: 600 }
+h2 { font-size: 13px; margin: 4px 0 -6px; font-weight: 600 }
 .keys { color: var(--soft); font-size: 13px; margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px } .keys dd { margin: 0 }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; background: var(--panel); font: inherit }
 #fix { border: 1px solid var(--accent); border-radius: 8px; padding: 12px; background: var(--panel); display: grid; gap: 8px }
@@ -47,22 +48,42 @@ textarea { font: inherit; width: 100%; color: inherit; background: var(--panel);
     <div class="row"><input id="wrong" aria-label="Wrong word"> → <input id="right" aria-label="Right word"></div>
     <div class="row"><button id="all"></button><button id="future">Fix in future videos too</button><button id="close">Dismiss</button></div>
   </div>
+  <h2>While editing a line</h2>
   <dl class="keys">
-    <dt>Click text</dt><dd>hear that line and edit it</dd>
-    <dt>Click time</dt><dd>play on from there</dd>
     <dt><kbd>Enter</kbd></dt><dd>save, go to next line</dd>
     <dt><kbd>Shift</kbd> <kbd>Enter</kbd></dt><dd>save, go to previous line</dd>
     <dt><kbd>Tab</kbd></dt><dd>hear the line again</dd>
-    <dt><kbd>Ctrl</kbd> <kbd>[</kbd></dt><dd>line starts at the moment you hear</dd>
-    <dt><kbd>Ctrl</kbd> <kbd>]</kbd></dt><dd>line ends at the moment you hear</dd>
     <dt><kbd>Esc</kbd></dt><dd>leave without changing</dd>
+  </dl>
+  <h2>Between lines</h2>
+  <dl class="keys">
+    <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>choose a line</dd>
+    <dt><kbd>Enter</kbd></dt><dd>edit it, or the line being played</dd>
+    <dt><kbd>Space</kbd></dt><dd>play on / pause</dd>
+  </dl>
+  <h2>Any time, with Alt</h2>
+  <dl class="keys">
+    <dt><kbd>K</kbd></dt><dd>pause / play</dd>
+    <dt><kbd>J</kbd> <kbd>L</kbd></dt><dd>back / forward 2 seconds</dd>
+    <dt><kbd>−</kbd> <kbd>=</kbd></dt><dd>slower / faster</dd>
+    <dt><kbd>N</kbd></dt><dd>next doubtful line</dd>
+    <dt><kbd>O</kbd></dt><dd>Enter skips to doubtful, on / off</dd>
+    <dt><kbd>A</kbd></dt><dd>change the other lines too</dd>
+    <dt><kbd>S</kbd></dt><dd>fix in future videos too</dd>
+    <dt><kbd>W</kbd></dt><dd>adjust the two words first</dd>
+    <dt><kbd>Z</kbd></dt><dd>undo</dd>
+    <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>line starts / ends at this moment</dd>
+    <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>start 0.2 s earlier / later</dd>
+    <dt><kbd>Shift</kbd> <kbd>,</kbd> <kbd>.</kbd></dt><dd>end 0.2 s earlier / later</dd>
+    <dt><kbd>T</kbd></dt><dd>type the times</dd>
+    <dt><kbd>G</kbd></dt><dd>go to another transcript</dd>
   </dl>
 </div>
 <ol id="lines"></ol>
 <script>
 const $ = id => document.getElementById(id), key = new URLSearchParams(location.search).get('key')
 const api = (path, extra = {}) => `${path}?${new URLSearchParams({ key, ...extra })}`
-let data, lines, items = [], doubts = [], editing = -1, now = -1, stopAt = null, armed = false, undo = [], saving = Promise.resolve()
+let data, lines, items = [], doubts = [], editing = -1, chosen = 0, now = -1, stopAt = null, armed = false, undo = [], saving = Promise.resolve()
 
 const say = (text, bad) => { $('status').textContent = text; $('status').className = bad ? 'bad' : '' }
 const stamp = s => { s = Math.floor(s); const p = n => String(n).padStart(2, '0'); return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) }
@@ -101,22 +122,22 @@ function paint(i) {
     box.append(text.slice(at, k)); const m = document.createElement('mark'); m.textContent = word; box.append(m); at = k + word.length }
   box.append(text.slice(at) || (text ? '' : '(deleted)'))
   box.onmousedown = e => { if (e.button === 0) { e.preventDefault(); edit(i) } }   // on press: closing the open line moves the others
-  box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); edit(i) } }
+  box.onfocus = () => { chosen = i }
   li.children[2]?.remove(); li.children[0].textContent = stamp(lines[i][0])
   li.children[1].replaceWith(box); li.classList.toggle('gone', !text)
 }
 function edit(i) {
   if (i < 0 || i >= lines.length) return
   if (editing >= 0) commit()
+  chosen = i
   items[now]?.classList.remove('now'); now = i; items[i].classList.add('now'); editing = i
   const area = document.createElement('textarea'); area.rows = 1; area.value = lines[i][2]; area.setAttribute('aria-label', 'Line ' + stamp(lines[i][0]))
   items[i].children[1].replaceWith(area); items[i].append(times(i, area)); area.focus(); items[i].scrollIntoView({ block: 'center' })
   const hear = () => player.play(lines[i][0] - .15, lines[i][1] + .1)
   area.onkeydown = e => {
     if (e.isComposing || e.keyCode === 229) return            // Enter that only confirms a Chinese input word
-    if (e.key === 'Enter') { e.preventDefault(); commit(); edit(step(i, e.shiftKey ? -1 : 1)) }
+    if (e.key === 'Enter') { e.preventDefault(); commit(); const to = step(i, e.shiftKey ? -1 : 1); lines[to] ? edit(to) : choose(i) }
     else if (e.key === 'Tab') { e.preventDefault(); hear() }
-    else if (e.ctrlKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { e.preventDefault(); if (data.media) setTime(i, e.code === 'BracketLeft' ? 0 : 1, player.time()) }
     else if (e.key === 'Escape') { editing = -1; paint(i); player.pause(); items[i].children[1].focus() }
   }
   area.onblur = e => { if (editing === i && document.hasFocus() && !items[i].children[2].contains(e.relatedTarget)) commit() }
@@ -128,15 +149,17 @@ function times(i, area) {
   ;['Start', 'End'].forEach((label, side) => {
     const row = document.createElement('span'), input = document.createElement('input')
     const button = (text, title, act) => { const b = document.createElement('button'); b.textContent = text; b.title = title; b.onmousedown = e => e.preventDefault(); b.onclick = () => { act(); area.focus() }; return b }
-    const nudge = by => { if (setTime(i, side, lines[i][side] + by)) side ? player.play(Math.max(lines[i][0], lines[i][1] - 1), lines[i][1]) : player.play(lines[i][0], lines[i][1] + .1) }
     input.value = fine(lines[i][side]); input.setAttribute('aria-label', label + ' time')
     input.onchange = () => { if (!setTime(i, side, parse(input.value))) input.value = fine(lines[i][side]) }
     input.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (e.key === 'Escape') input.value = fine(lines[i][side]); area.focus() } }
-    const here = button('Now', `Use the moment being played (Ctrl ${side ? ']' : '['})`, () => setTime(i, side, player.time())); here.disabled = !data.media
-    row.append(label, input, button('−', '0.2 s earlier', () => nudge(-.2)), button('+', '0.2 s later', () => nudge(.2)), here); box.append(row)
+    const here = button('Now', `Use the moment being played (Alt ${side ? ']' : '['})`, () => setTime(i, side, player.time())); here.disabled = !data.media
+    row.append(label, input, button('−', '0.2 s earlier', () => nudge(i, side, -.2)), button('+', '0.2 s later', () => nudge(i, side, .2)), here); box.append(row)
   })
   box.addEventListener('focusout', e => { if (editing === i && document.hasFocus() && !items[i].contains(e.relatedTarget)) commit() })
   return box
+}
+function nudge(i, side, by) {
+  if (setTime(i, side, lines[i][side] + by)) side ? player.play(Math.max(lines[i][0], lines[i][1] - 1), lines[i][1]) : player.play(lines[i][0], lines[i][1] + .1)
 }
 function setTime(i, side, t) {
   const line = lines[i], before = lines[i - 1], after = lines[i + 1]
@@ -184,6 +207,43 @@ $('all').onclick = () => { const w = $('wrong').value; if (!w) return; remember(
 $('future').onclick = async () => { const r = await post('/correction', { wrong: $('wrong').value, right: $('right').value }); if (r) $('future').textContent = 'Added' }
 $('close').onclick = () => { $('fix').hidden = true }
 
+// ---- keyboard: letters go by key position, so they also work while Chinese input is on
+const choose = i => { chosen = Math.max(0, Math.min(lines.length - 1, i)); items[chosen].children[1].focus(); items[chosen].scrollIntoView({ block: 'nearest' }) }
+const quiet = i => { edit(i); player.pause(); stopAt = null }                // reopen a line without playing it again
+function pressed(id) { const i = editing; if ($(id).disabled || (id !== 'undo' && $('fix').hidden)) return
+  if (i >= 0) { const w = $('wrong').value, x = $('right').value, playing = !media.paused, end = stopAt; commit(); if (id !== 'undo') { $('fix').hidden = false; $('wrong').value = w; $('right').value = x; tally() }
+    $(id).click(); quiet(i); if (playing) { stopAt = end; media.play().catch(() => {}) } }
+  else { $(id).click(); choose(chosen) } }
+function toggle() { if (!data.media) return; if (media.paused) { stopAt = null; media.play().catch(() => {}) } else player.pause() }
+const skip = by => { if (data.media) { stopAt = null; media.currentTime = Math.max(0, media.currentTime + by) } }
+const faster = by => { const s = $('speed'); s.selectedIndex = Math.max(0, Math.min(s.length - 1, s.selectedIndex + by)); s.onchange(); say('Speed ' + s.value + '×') }
+const withAlt = {
+  KeyK: toggle, KeyJ: () => skip(-2), KeyL: () => skip(2), Minus: () => faster(-1), Equal: () => faster(1),
+  KeyN: () => { let k = (editing >= 0 ? editing : chosen) + 1; while (k < lines.length && !doubts[k].length) k++; k < lines.length ? edit(k) : say('No doubtful lines after this one.') },
+  KeyO: () => { $('only').checked = !$('only').checked; say($('only').checked ? 'Enter now skips to doubtful lines.' : 'Enter now goes to every line.') },
+  KeyA: () => pressed('all'), KeyS: () => pressed('future'), KeyZ: () => pressed('undo'),
+  KeyW: () => { if (!$('fix').hidden) { const w = $('wrong').value, x = $('right').value; if (editing >= 0) commit(); $('fix').hidden = false; $('wrong').value = w; $('right').value = x; tally(); player.pause(); $('wrong').select() } },
+  BracketLeft: () => { if (editing >= 0 && data.media) setTime(editing, 0, player.time()) }, BracketRight: () => { if (editing >= 0 && data.media) setTime(editing, 1, player.time()) },
+  Comma: e => { if (editing >= 0) nudge(editing, e.shiftKey ? 1 : 0, -.2) }, Period: e => { if (editing >= 0) nudge(editing, e.shiftKey ? 1 : 0, .2) },
+  KeyT: () => { if (editing < 0) quiet(chosen); items[editing].querySelector('.when input').select() },
+  KeyG: () => { if (editing >= 0) commit(); player.pause(); $('names').focus(); try { $('names').showPicker() } catch {} },
+}
+document.addEventListener('keydown', e => {
+  if (!lines || e.isComposing) return
+  if (e.altKey && !e.ctrlKey && !e.metaKey) { if (withAlt[e.code]) { e.preventDefault(); withAlt[e.code](e) } return }
+  if (editing >= 0 || e.ctrlKey || e.metaKey || !(e.target === document.body || e.target.classList.contains('text'))) return
+  const at = !media.paused && now >= 0 ? now : chosen                       // while it plays, the line being heard
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(at + (e.key === 'ArrowDown' ? 1 : -1)); if (!media.paused) player.play(lines[chosen][0]) }
+  else if (e.key === 'Enter') { e.preventDefault(); edit(at) }
+  else if (e.key === ' ') { e.preventDefault(); if (!media.paused) { player.pause(); choose(at) } else if (now === chosen && player.time() < lines[chosen][1]) toggle(); else player.play(lines[chosen][0]) }
+})
+for (const id of ['wrong', 'right']) $(id).onkeydown = e => {
+  if (e.isComposing || e.keyCode === 229) return
+  if (e.key === 'Enter') { e.preventDefault(); $('all').click(); quiet(chosen) }
+  else if (e.key === 'Escape') { e.preventDefault(); quiet(chosen) }
+}
+$('names').onkeydown = e => { if (e.key === 'Escape') choose(chosen) }
+
 // ---- saving
 async function post(path, body) {
   try { const r = await fetch(api(path), { method: 'POST', body: JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw Error(j.error); return j }
@@ -210,10 +270,11 @@ async function start() {
     li.append(b, document.createElement('div')); items.push(li); $('lines').append(li); paint(i)
   })
   if (data.media) { media.hidden = false; media.src = api('/media', { name: data.name }) }
+  choose(0)
   media.onloadedmetadata = () => { media.classList.toggle('sound', !media.videoWidth); $('speed').onchange() }
   media.onerror = () => say('The saved video or audio cannot be played.', true)
   $('speed').onchange = () => { media.playbackRate = +$('speed').value }
-  say(data.media ? 'Click any line to start.' : 'No video or audio was kept for this transcript, so only the text can be edited.')
+  say(data.media ? 'Press Enter to start.' : 'No video or audio was kept for this transcript, so only the text can be edited.')
 }
 start()
 </script>
