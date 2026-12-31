@@ -7,6 +7,25 @@ fetch the video.
 See [`examples/example.txt`](examples/example.txt) and [`examples/example.srt`](examples/example.srt)
 for what the output looks like (made-up text).
 
+## Speech models
+
+The language option picks the model. **Breeze-ASR-25 is the default.**
+
+| | Breeze-ASR-25 (default) | Breeze-ASR-26 |
+|---|---|---|
+| Option | `--lang mandarin` | `--lang taigi` |
+| For | Taiwanese Mandarin, also mixed with English | Taiwanese Hokkien / 台語 |
+| Writes | Traditional Chinese and English | Mandarin characters, not 台語正字 |
+| Original model | [MediaTek-Research/Breeze-ASR-25](https://huggingface.co/MediaTek-Research/Breeze-ASR-25) | [MediaTek-Research/Breeze-ASR-26](https://huggingface.co/MediaTek-Research/Breeze-ASR-26) |
+| Version used here | [SoybeanMilk/faster-whisper-Breeze-ASR-25](https://huggingface.co/SoybeanMilk/faster-whisper-Breeze-ASR-25) | [SoybeanMilk/faster-whisper-Breeze-ASR-26](https://huggingface.co/SoybeanMilk/faster-whisper-Breeze-ASR-26) |
+| License | Apache 2.0 | Apache 2.0 |
+
+Breeze-ASR-25 was chosen because it is tuned for Taiwanese Mandarin and for switching between Chinese and English
+mid-sentence. Both models are fine-tuned from OpenAI's Whisper large-v2. They run locally with
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper), at a pinned version set in `MODELS` in `transcriber.py`.
+
+Neither model translates: English speech is written in English.
+
 ## Setup
 
 Needs Windows, an NVIDIA GPU (tested on an RTX 3090), and [uv](https://docs.astral.sh/uv/),
@@ -45,8 +64,7 @@ Add them to `corrections.txt` as `wrong = right`. The review page creates the fi
 
 | Option | Meaning |
 |---|---|
-| `--lang mandarin` | Taiwanese Mandarin, also mixed with English (default, Breeze-ASR-25) |
-| `--lang taigi` | Taiwanese Hokkien / 台語 (Breeze-ASR-26) |
+| `--lang taigi` | Use the Taiwanese Hokkien model instead of the default |
 | `--offset 12:30` | You started the video at 12:30, so shift the timeline to match |
 
 Transcribe an existing file, or redo a recording in the other language:
@@ -55,8 +73,8 @@ Transcribe an existing file, or redo a recording in the other language:
 
 ## Good to know
 
-- The Taigi model writes **Mandarin characters**, not 台語正字. Its authors report about 30%
-  character error on their benchmark, so expect to correct some of it.
+- The Taigi model's authors report about 30% character error on their benchmark, so expect to
+  correct some of it.
 - *All* PC sound is recorded, so mute notifications and other tabs.
 - Pausing, seeking, ads or changing playback speed shifts the timeline away from the video's.
 - Changing the output device (e.g. plugging in headphones) mid-recording loses the sound after it.
